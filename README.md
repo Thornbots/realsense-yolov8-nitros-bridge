@@ -115,7 +115,7 @@ list-valued ones as JSON strings.
 | --- | --- |
 | Model | `engine_file_path` (empty), `model_file_path` (empty), `force_engine_update` (False), `verbose` (False) |
 | Tensor names | `input_tensor_names` (`["input_tensor"]`), `input_binding_names` (`["images"]`), `output_tensor_names` (`["output_tensor"]`), `output_binding_names` (`["output0"]`) |
-| Image sizes | `input_image_width`/`height` (640/480), `network_image_width`/`height` (640/640), `input_encoding` (rgb8), `image_mean` (`[0,0,0]`), `image_stddev` (`[1,1,1]`) |
+| Image sizes | `input_image_width`/`height` (960/540), `network_image_width`/`height` (640/640), `input_encoding` (rgb8), `image_mean` (`[0,0,0]`), `image_stddev` (`[1,1,1]`) |
 | Decoder | `decoder` (`yolov8`; or `yolo26`), `num_keypoints` (4; yolo26 only, 0 = detect-only), `confidence_threshold` (0.25), `nms_threshold` (0.45), `num_classes` (8) |
 | ROI depth | `center_sample_fraction` (0.25), `depth_max_age_s` (0.05), `max_detections` (16) |
 | Serial bridge | `enable_serial_bridge` (True), `serial_device` (`/dev/ttyTHS1`), `serial_baudrate` (115200), `debug_log` (True) |
@@ -183,7 +183,7 @@ CUDA events, published with a plain `create_publisher<NitrosImage>`.
 
 ## Camera profile
 
-`config/realsense_640x480x60.yaml` runs color and depth at 640×480, 60 fps,
+`config/realsense_960x540x60.yaml` runs colour at 960×540 and depth at 640×480, both at 60 fps,
 with the IR emitter always on. realsense-ros 4.56 reads
 `rgb_camera.color_profile` and `depth_module.depth_profile` and ignores the
 bare `profile` key (the file keeps both). `roi_depth_node` only caches the
@@ -199,8 +199,7 @@ light bars. These are untuned starting values; tune them under field lighting
 and train on frames captured with the same settings. Very short exposures can
 show LED or mains flicker.
 
-Raising colour resolution alone gains nothing: the encoder letterboxes every
-frame to the 640×640 network input, so 848×480 or 1280×720 is downscaled
-back to 640 wide. More pixels on a target need a larger network input
-(re-exported engine, slower inference) or a crop around the tracked target.
+The encoder letterboxes each frame to the configured square network input.
+Robot startup uses 960×960 for v4; a smaller network input downscales the
+colour image and loses detail. Larger inputs need a matching export and engine.
 The D435 colour sensor also drops to 30 fps above 960×540.
