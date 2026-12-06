@@ -50,8 +50,8 @@ REALSENSE_COLOR_NS = '/color'
 REALSENSE_EXTRINSICS_TOPIC = '/extrinsics/depth_to_color'
 
 # ── Defaults ──────────────────────────────────────────────────────────────────
-DEFAULT_INPUT_W = '640'
-DEFAULT_INPUT_H = '480'
+DEFAULT_INPUT_W = '960'
+DEFAULT_INPUT_H = '540'
 DEFAULT_NETWORK_W = '640'
 DEFAULT_NETWORK_H = '640'
 
@@ -238,7 +238,7 @@ def generate_launch_description():
             name='camera',
             namespace='',
             parameters=[
-                os.path.join(pkg_share, 'config', 'realsense_640x480x60.yaml'),
+                os.path.join(pkg_share, 'config', 'realsense_960x540x60.yaml'),
                 {'initial_reset': perform('camera_initial_reset') == 'True'},
             ],
             remappings=[

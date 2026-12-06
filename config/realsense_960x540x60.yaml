@@ -1,7 +1,7 @@
-# Color and depth at 640x480, 60 fps. See README.md#camera-profile.
+# Color at 960x540 and depth at 640x480, both 60 fps. See README.md#camera-profile.
 
 rgb_camera:
-  color_profile: '640x480x60'
+  color_profile: '960x540x60'
   # Fixed short exposure limits motion blur and rolling-shutter skew on
   # moving armor; gain recovers brightness. Exposure is in 100 us units
   # (30 = 3 ms). Untuned starting values: tune on the field lighting.
