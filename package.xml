@@ -38,6 +38,7 @@
          CMakeLists finds it via find_package(CUDA) / find_package(CUDAToolkit). -->
   <!-- ── test infrastructure (optional) ───────────────────────────────── -->
   <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>class_loader</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
   <export>

@@ -98,6 +98,19 @@ if(BUILD_TESTING)
     $<TARGET_FILE:${PROJECT_NAME}_yolo26_c>)
   ament_add_gtest(test_yolo26_decoder test/test_yolo26_decoder.cpp)
   target_link_libraries(test_yolo26_decoder ${PROJECT_NAME}_yolo26_core ${PROJECT_NAME}_yolo26_c)
+  if(ISAAC_COMPONENTS)
+    # Snapshot source alone: the component library also needs NITROS drivers.
+    find_package(class_loader REQUIRED)
+    add_library(test_snapshot_component SHARED src/image_snapshot_node.cpp)
+    ament_target_dependencies(test_snapshot_component
+      rclcpp rclcpp_components sensor_msgs cv_bridge OpenCV)
+    ament_add_gtest(test_image_snapshot test/test_image_snapshot.cpp)
+    target_compile_definitions(test_image_snapshot PRIVATE
+      SNAPSHOT_LIBRARY="$<TARGET_FILE:test_snapshot_component>")
+    add_dependencies(test_image_snapshot test_snapshot_component)
+    ament_target_dependencies(test_image_snapshot
+      class_loader rclcpp rclcpp_components sensor_msgs)
+  endif()
 endif()
 
 ament_package()
