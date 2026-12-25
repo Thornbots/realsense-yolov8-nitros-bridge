@@ -162,7 +162,11 @@ CUDA events, published with a plain `create_publisher<NitrosImage>`.
   capture (`<sec>_<nanosec>.<fmt>`, never overwritten). It saves the latest
   frame at `interval_ms`, refuses to load above `disk_limit_pct` (the launch
   also checks beforehand and fails with a readable message), and re-checks
-  every `disk_check_interval` saves, stopping capture if the limit is crossed.
+  every `disk_check_interval` saves, stopping capture if the limit is crossed
+  or the disk cannot be read. A frame that fails to encode or write is logged
+  (throttled) and skipped. It also refuses to load if OpenCV cannot write
+  `format`; the launch logs that load failure and runs the camera and
+  inference without capture.
 - `realsense_nitros_bridge::Yolo26DecoderNode`: reads TensorRT's `tensor_sub`
   `TensorList` (plain `isaac_ros_tensor_list_interfaces` message; the ~22 KB
   device-to-host copy is cheaper than a NITROS view) and publishes

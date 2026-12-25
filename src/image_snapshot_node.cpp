@@ -17,18 +17,22 @@
 // Timer-driven training image capture with disk-space guardrail.
 // Files named <sec>_<nanosec>.<fmt> — unique, sort chronologically, never
 // overwritten.
-// Constructor throws std::runtime_error if the filesystem is already over
-// disk_limit_pct; save() re-checks every disk_check_interval saves and
-// cancels the timer if the threshold is crossed while running.
+// Constructor throws if OpenCV cannot write `format` or the filesystem is over
+// disk_limit_pct; the container then loads its other components without this
+// one. At runtime nothing escapes the timer: a bad frame or write is logged
+// and skipped; a full or unreadable disk (checked every disk_check_interval
+// saves) cancels capture.
 // The subscription callback keeps the latest frame (a shared_ptr, so no
 // copy under intra-process comms); the timer saves it, at most once.
 
 #include <chrono>
+#include <exception>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "cv_bridge/cv_bridge.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -59,15 +63,16 @@ public:
     disk_limit_pct_ = get_parameter("disk_limit_pct").as_double();
     disk_check_interval_ = get_parameter("disk_check_interval").as_int();
 
+    check_writer_or_throw();
+
     // Create the output directory before the disk check so space() has
     // a valid path to stat — it needs the directory to actually exist
     // on the target filesystem (important for bind-mounted paths in Docker).
     std::filesystem::create_directories(output_dir_);
 
     // ── Pre-flight disk check ────────────────────────────────────────────
-    // Throws here so the ComponentManager refuses to load this component,
-    // which propagates as a launch failure before any camera or inference
-    // nodes have started.
+    // Throws here so the ComponentManager refuses to load this component.
+    // launch_ros logs that and carries on with the camera and inference.
     check_disk_or_throw();
 
     // ── Subscription ─────────────────────────────────────────────────────
@@ -125,6 +130,23 @@ private:
     }
   }
 
+  // An encode probe: a registered extension alone does not prove it can write.
+  void check_writer_or_throw() const
+  {
+    std::string reason = "encoder returned false";
+    try {
+      std::vector<unsigned char> encoded;
+      if (cv::imencode("." + format_, cv::Mat::zeros(8, 8, CV_8UC3), encoded)) {
+        return;
+      }
+    } catch (const cv::Exception & e) {
+      reason = e.what();
+    }
+    throw std::runtime_error(
+            "ImageSnapshotNode: cannot write format '" + format_ + "' (use jpg or png): " +
+            reason);
+  }
+
   // ── Save ─────────────────────────────────────────────────────────────────
 
   void save(const sensor_msgs::msg::Image::ConstSharedPtr & msg)
@@ -132,7 +154,17 @@ private:
     // Periodic disk check while running — cancel cleanly rather than
     // filling the disk and corrupting the last file.
     if (++save_count_ % disk_check_interval_ == 0) {
-      double pct = used_pct();
+      double pct = 0.0;
+      try {
+        pct = used_pct();
+      } catch (const std::filesystem::filesystem_error & e) {
+        // Without a reading the disk limit cannot be enforced.
+        RCLCPP_ERROR(
+          get_logger(), "Disk check of '%s' failed — stopping capture: %s",
+          output_dir_.c_str(), e.what());
+        timer_->cancel();
+        return;
+      }
       if (pct > disk_limit_pct_) {
         RCLCPP_ERROR(
           get_logger(),
@@ -147,22 +179,24 @@ private:
         pct, save_count_);
     }
 
+    const std::string path =
+      output_dir_ + "/" +
+      std::to_string(msg->header.stamp.sec) + "_" +
+      std::to_string(msg->header.stamp.nanosec) + "." + format_;
+
     try {
       // toCvShare aliases the message buffer — no pixel copy.
       // Safe here because imwrite() completes before shared_ptr drops.
       // If you ever move the write to a thread pool, switch to toCvCopy.
       auto cv_img = cv_bridge::toCvShare(msg, "bgr8");
 
-      const std::string path =
-        output_dir_ + "/" +
-        std::to_string(msg->header.stamp.sec) + "_" +
-        std::to_string(msg->header.stamp.nanosec) + "." + format_;
-
       if (!cv::imwrite(path, cv_img->image)) {
-        RCLCPP_WARN(get_logger(), "imwrite failed: %s", path.c_str());
+        RCLCPP_WARN_THROTTLE(
+          get_logger(), *get_clock(), 5000, "imwrite could not write %s", path.c_str());
       }
-    } catch (const cv_bridge::Exception & e) {
-      RCLCPP_ERROR(get_logger(), "cv_bridge error: %s", e.what());
+    } catch (const std::exception & e) {  // cv::Exception, cv_bridge::Exception
+      RCLCPP_ERROR_THROTTLE(
+        get_logger(), *get_clock(), 5000, "Could not save %s: %s", path.c_str(), e.what());
     }
   }
 
