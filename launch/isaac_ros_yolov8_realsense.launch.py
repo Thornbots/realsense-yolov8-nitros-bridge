@@ -31,6 +31,7 @@ import shutil
 from ament_index_python.packages import get_package_share_directory
 import launch
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import Shutdown
 from launch.conditions import evaluate_condition_expression, IfCondition
 from launch.conditions import InvalidConditionExpressionError
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -396,6 +397,9 @@ def generate_launch_description():
             composable_node_descriptions=node_descriptions,
             output='screen',
             arguments=['--ros-args', '--log-level', 'INFO'],
+            # Without it the other processes (extrinsics_relay waiting for a dead
+            # camera) keep the launch up, and systemd never restarts the robot.
+            on_exit=Shutdown(reason='the perception container exited'),
         )
 
         # ── DNN Image Encoder ─────────────────────────────────────────────────
