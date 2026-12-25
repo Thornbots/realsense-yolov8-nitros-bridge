@@ -222,6 +222,13 @@ def generate_launch_description():
         decoder = perform('decoder')
         if decoder not in ('yolov8', 'yolo26'):
             raise RuntimeError(f"decoder must be 'yolov8' or 'yolo26', got '{decoder}'")
+        if decoder == 'yolo26' and flags['enable_visualizer']:
+            launch.logging.get_logger('isaac_ros_yolov8_realsense').warning(
+                'enable_visualizer has no overlay for decoder:=yolo26: the visualizer reads '
+                'Detection2DArray on /detections_output, but YOLO26 publishes '
+                '/cv/armor_keypoints. /yolov8_processed_image stays silent unless something '
+                'else publishes /detections_output; use decoder:=yolov8 for the overlay. '
+                'Detection keeps running.')
         num_keypoints = int(perform('num_keypoints'))
         num_classes = int(LaunchConfiguration('num_classes').perform(context))
         center_sample_frac = float(LaunchConfiguration('center_sample_fraction').perform(context))

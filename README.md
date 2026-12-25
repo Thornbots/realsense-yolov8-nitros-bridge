@@ -136,6 +136,9 @@ Notes:
 - The visualizer arguments only drive the bench overlay
   (`/yolov8_processed_image`), which letterboxes the color image itself. The
   real selector takes its settings from `auto.launch.py`.
+- The overlay reads `Detection2DArray` on `/detections_output`, so it has no
+  input with `decoder:=yolo26` unless something else publishes that topic; the
+  launch warns and carries on.
 
 ## Copy boundary
 
