@@ -39,6 +39,9 @@ DecodeResult decode_yolo26(
   if (config.num_keypoints != 0 && config.num_keypoints != kArmorKeypointCount) {
     return fail("num_keypoints must be 0 or 4, got " + std::to_string(config.num_keypoints));
   }
+  if (config.num_classes <= 0) {
+    return fail("num_classes must be positive, got " + std::to_string(config.num_classes));
+  }
   const std::int64_t cols = 6 + 3 * static_cast<std::int64_t>(config.num_keypoints);
   if (dims.size() != 3 || dims[0] != 1 || dims[1] < 0 || dims[2] != cols) {
     std::ostringstream s;
@@ -77,8 +80,19 @@ DecodeResult decode_yolo26(
     d.center_y = 0.5F * (row[1] + row[3]);
     d.size_x = row[2] - row[0];
     d.size_y = row[3] - row[1];
+    // Also drops reversed boxes and finite corners whose difference overflows.
+    if (!(d.size_x > 0.0F && d.size_y > 0.0F &&
+      std::isfinite(d.size_x) && std::isfinite(d.size_y)))
+    {
+      continue;
+    }
+    // Range-check before converting: NaN fails both compares.
+    const float class_id = std::round(row[5]);
+    if (!(class_id >= 0.0F && class_id < static_cast<float>(config.num_classes))) {
+      continue;
+    }
     d.confidence = row[4];
-    d.class_id = static_cast<std::int32_t>(std::lround(row[5]));
+    d.class_id = static_cast<std::int32_t>(class_id);
     d.has_keypoints = config.num_keypoints == kArmorKeypointCount;
     for (int k = 0; d.has_keypoints && k < kArmorKeypointCount; ++k) {
       d.keypoints[k] = {row[6 + 3 * k], row[7 + 3 * k], row[8 + 3 * k]};

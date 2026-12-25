@@ -116,7 +116,7 @@ list-valued ones as JSON strings.
 | Model | `engine_file_path` (empty), `model_file_path` (empty), `force_engine_update` (False), `verbose` (False) |
 | Tensor names | `input_tensor_names` (`["input_tensor"]`), `input_binding_names` (`["images"]`), `output_tensor_names` (`["output_tensor"]`), `output_binding_names` (`["output0"]`) |
 | Image sizes | `input_image_width`/`height` (960/540), `network_image_width`/`height` (640/640), `input_encoding` (rgb8), `image_mean` (`[0,0,0]`), `image_stddev` (`[1,1,1]`) |
-| Decoder | `decoder` (`yolov8`; or `yolo26`), `num_keypoints` (4; yolo26 only, 0 = detect-only), `confidence_threshold` (0.25), `nms_threshold` (0.45), `num_classes` (8) |
+| Decoder | `decoder` (`yolov8`; or `yolo26`), `num_keypoints` (4; yolo26 only, 0 = detect-only), `confidence_threshold` (0.25), `nms_threshold` (0.45; yolov8 only), `num_classes` (8) |
 | ROI depth | `center_sample_fraction` (0.25), `depth_max_age_s` (0.05), `max_detections` (16) |
 | Serial bridge | `enable_serial_bridge` (True), `serial_device` (`/dev/ttyTHS1`), `serial_baudrate` (115200), `debug_log` (True) |
 | Camera | `camera_initial_reset` (True; USB reset, about 5 s) |
@@ -127,7 +127,8 @@ Notes:
 
 - `num_classes` must match the model. The decoder defaults to 80 (COCO) and
   assumes 8400 anchors; a smaller model makes it read past the output tensor
-  and segfault silently.
+  and segfault silently. The YOLO26 decoder drops rows whose class is outside
+  `[0, num_classes)` or whose box is non-finite, reversed or empty.
 - The encoder writes its output tensor under `tensor_name`; the launch sets it
   to `input_tensor_names[0]` because `TensorRTNode` looks the tensor up by that
   name (the encoder's own default is `output_tensor`).

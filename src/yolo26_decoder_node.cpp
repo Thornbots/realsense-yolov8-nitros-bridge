@@ -40,6 +40,7 @@ public:
     config_.confidence_threshold =
       static_cast<float>(declare_parameter("confidence_threshold", 0.25));
     config_.num_keypoints = static_cast<int>(declare_parameter("num_keypoints", 4));
+    config_.num_classes = static_cast<int>(declare_parameter("num_classes", 8));
     config_.max_detections = static_cast<std::size_t>(declare_parameter("max_detections", 0));
     tensor_name_ = declare_parameter("output_tensor_name", std::string("output_tensor"));
     const auto out_topic = declare_parameter("output_topic", std::string("/cv/armor_keypoints"));

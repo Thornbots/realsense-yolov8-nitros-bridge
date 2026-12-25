@@ -30,6 +30,8 @@ struct Yolo26Config
   float confidence_threshold = 0.25F;
   // 0 = detect model ([1, N, 6]); 4 = pose model ([1, N, 6 + 4*3]).
   int num_keypoints = 0;
+  // Class ids outside [0, num_classes) are dropped; default is the armor model's.
+  int num_classes = 8;
   // Keep at most this many rows (highest score first); 0 = no cap.
   std::size_t max_detections = 0;
 };
@@ -63,7 +65,8 @@ struct DecodeResult
 
 // Decodes an end-to-end (NMS-free) YOLO26 output of dims [1, N, 6 + 3K];
 // each row is x1, y1, x2, y2, score, class, then K x (kx, ky, kconf).
-// Rejects any shape, K or element-count mismatch with ok=false.
+// Rejects any shape, K or element-count mismatch with ok=false. Rows with a
+// non-finite or non-positive box, or a class out of range, are dropped.
 DecodeResult decode_yolo26(
   const float * data, std::size_t element_count,
   const std::vector<std::int64_t> & dims, const Yolo26Config & config);
