@@ -13,9 +13,13 @@
 # limitations under the License.
 """Evaluate the launch graph without starting any node or needing Isaac ROS."""
 import importlib.util
+import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -92,6 +96,70 @@ class BooleanArgumentTest(unittest.TestCase):
                 with self.subTest(name=name, value=value):
                     with self.assertRaisesRegex(RuntimeError, f'^{name} must be'):
                         evaluate(**{name: value})
+
+
+class ContainerExitTest(unittest.TestCase):
+    """Run the launch file with ros2 launch and stand-ins for the packages it starts."""
+
+    def start(self, container):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        for package in ('rclcpp_components', 'roi_depth_query', 'isaac_ros_dnn_image_encoder',
+                        'dji_serial_bridge', 'realsense_yolov8_nitros_bridge'):
+            (root / 'share' / package / 'launch').mkdir(parents=True)
+            (root / 'share' / package / 'config').mkdir()
+            marker = root / 'share/ament_index/resource_index/packages' / package
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+        for path in ('realsense_yolov8_nitros_bridge/config/realsense_960x540x60.yaml',
+                     'roi_depth_query/config/armor_geometry.yaml'):
+            (root / 'share' / path).write_text('/**:\n  ros__parameters:\n    unused: 0\n')
+        for path in ('isaac_ros_dnn_image_encoder/launch/dnn_image_encoder.launch.py',
+                     'dji_serial_bridge/launch/dji_bridge.launch.py'):
+            (root / 'share' / path).write_text(
+                'from launch import LaunchDescription\n\n\n'
+                'def generate_launch_description():\n    return LaunchDescription([])\n')
+        for path, body in (
+                ('rclcpp_components/component_container_mt', container),
+                # The relay waits for extrinsics from a camera that is gone.
+                ('roi_depth_query/extrinsics_relay_node', f'touch {root}/relay; exec sleep 60')):
+            executable = root / 'lib' / path
+            executable.parent.mkdir(parents=True)
+            executable.write_text(f'#!/bin/bash\n{body}\n')
+            executable.chmod(0o755)
+        process = subprocess.Popen(
+            ['ros2', 'launch', str(LAUNCH_FILE), 'decoder:=yolo26'],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+            env={**os.environ, 'ROS_LOG_DIR': f'{root}/log', 'PYTHONDONTWRITEBYTECODE': '1',
+                 'AMENT_PREFIX_PATH': f"{root}:{os.environ['AMENT_PREFIX_PATH']}"})
+        self.addCleanup(self.kill, process)
+        return root, process
+
+    @staticmethod
+    def kill(process):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.stdout.close()
+
+    def test_container_crash_ends_the_launch(self):
+        _, process = self.start('sleep 2; kill -ABRT $$')
+        output = process.communicate(timeout=30)[0]
+        self.assertIn('process has died', output)
+        self.assertIn('was required: shutting down', output)
+
+    def test_running_container_keeps_the_launch_up_until_interrupted(self):
+        root, process = self.start('exec sleep 60')
+        deadline = time.monotonic() + 30
+        while not (root / 'relay').exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        time.sleep(1)
+        self.assertIsNone(process.poll())
+        process.send_signal(signal.SIGINT)
+        output = process.communicate(timeout=30)[0]
+        self.assertNotIn('SIGTERM', output)  # both processes ended on the first signal
 
 
 class VisualizerDecoderTest(unittest.TestCase):

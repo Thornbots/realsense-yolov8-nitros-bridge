@@ -91,6 +91,10 @@ container, `extrinsics_relay` (one-shot) copies `/extrinsics/depth_to_color`
 into `roi_depth_node`'s parameters; `dji_serial_bridge` and
 `detection_picker_visualizer` start only when enabled.
 
+If the container exits for any reason, the launch shuts everything else down
+and exits too, so the [boot service](../isaac-ros-startup/README.md) restarts
+the stack. A component that fails to load only logs an error.
+
 Topics are at root, not under `/camera`. realsense-ros 4.56 publishes
 node-private `/camera/...` topics, so the camera's remappings move these back
 to root (where sim also publishes them):
