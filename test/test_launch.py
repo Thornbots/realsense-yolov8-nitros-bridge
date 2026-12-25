@@ -21,6 +21,7 @@ from unittest import mock
 
 from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch_ros.actions import Node
 from launch_ros.utilities import evaluate_parameters
 
 sys.dont_write_bytecode = True  # keep __pycache__ out of the source tree
@@ -91,6 +92,29 @@ class BooleanArgumentTest(unittest.TestCase):
                 with self.subTest(name=name, value=value):
                     with self.assertRaisesRegex(RuntimeError, f'^{name} must be'):
                         evaluate(**{name: value})
+
+
+class VisualizerDecoderTest(unittest.TestCase):
+
+    def warnings(self, decoder, enable_visualizer):
+        with mock.patch.object(pipeline.launch.logging, 'get_logger') as get_logger:
+            context, actions = evaluate(decoder=decoder, enable_visualizer=enable_visualizer)
+        plugin = {'yolov8': 'YoloV8DecoderNode', 'yolo26': 'Yolo26DecoderNode'}[decoder]
+        self.assertIn(plugin, components(context, actions))
+        visualizers = [a for a in actions if isinstance(a, Node)
+                       and a.node_executable == 'detection_picker_visualizer']
+        self.assertEqual(visualizers[0].condition.evaluate(context), enable_visualizer == 'true')
+        return get_logger.return_value.warning.call_args_list
+
+    def test_yolo26_overlay_warns(self):
+        calls = self.warnings('yolo26', 'true')
+        self.assertEqual(len(calls), 1)
+        self.assertIn('/cv/armor_keypoints', calls[0].args[0])
+
+    def test_supported_combinations_are_quiet(self):
+        for decoder, visualizer in (('yolov8', 'true'), ('yolov8', 'false'), ('yolo26', 'false')):
+            with self.subTest(decoder=decoder, visualizer=visualizer):
+                self.assertEqual(self.warnings(decoder, visualizer), [])
 
 
 if __name__ == '__main__':
