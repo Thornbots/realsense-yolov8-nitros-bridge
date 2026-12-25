@@ -132,7 +132,10 @@ Notes:
 
 - `num_classes` must match the model. The decoder defaults to 80 (COCO) and
   assumes 8400 anchors; a smaller model makes it read past the output tensor
-  and segfault silently. The YOLO26 decoder drops rows whose class is outside
+  and segfault silently. 8400 anchors means a 640×640 network input, so the
+  launch refuses `decoder:=yolov8` at other sizes such as 960×960, where box
+  coordinates would be read as class scores. `decoder:=yolo26` takes any size
+  that matches its export. The YOLO26 decoder drops rows whose class is outside
   `[0, num_classes)` or whose box is non-finite, reversed or empty.
 - The encoder writes its output tensor under `tensor_name`; the launch sets it
   to `input_tensor_names[0]` because `TensorRTNode` looks the tensor up by that
