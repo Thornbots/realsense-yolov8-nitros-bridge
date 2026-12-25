@@ -13,6 +13,8 @@
 // limitations under the License.
 #include <gtest/gtest.h>
 
+#include <limits>
+#include <string>
 #include <vector>
 
 #include "realsense_yolov8_nitros_bridge/yolo26_decoder.hpp"
@@ -127,6 +129,54 @@ TEST(Yolo26Decoder, MaxDetectionsKeepsHighestScores)
   ASSERT_EQ(r.detections.size(), 2U);
   EXPECT_EQ(r.detections[0].class_id, 1);
   EXPECT_EQ(r.detections[1].class_id, 2);
+}
+
+TEST(Yolo26Decoder, MalformedRowsAreDroppedBeforeTheCap)
+{
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float inf = std::numeric_limits<float>::infinity();
+  const std::vector<std::vector<float>> bad = {
+    {40, 20, 10, 20, 0.99F, 1},    // reversed x, zero height
+    {10, 50, 40, 20, 0.99F, 1},    // reversed y
+    {10, 20, 10, 40, 0.99F, 1},    // zero width
+    {-3e38F, 0, 3e38F, 1, 0.99F, 1},  // finite corners, infinite width
+    {nan, 0, 50, 50, 0.99F, 1},
+    {0, 1, 50, 50, 0.95F, nan},
+    {0, 1, 50, 50, 0.95F, inf},
+    {0, 1, 50, 50, 0.95F, -1},
+    {0, 1, 50, 50, 0.95F, 8},
+    {0, 1, 50, 50, 0.95F, 1e20F}};
+  for (const int keypoints : {0, 4}) {
+    for (const std::size_t cap : {0U, 2U}) {
+      SCOPED_TRACE("keypoints=" + std::to_string(keypoints) + " cap=" + std::to_string(cap));
+      std::vector<float> t;
+      auto rows = bad;
+      rows.push_back({1, 1, 20, 20, 0.80F, 3});
+      for (auto & row : rows) {
+        row.resize(6 + 3 * keypoints, 0.5F);
+        t.insert(t.end(), row.begin(), row.end());
+      }
+      Yolo26Config c;
+      c.num_keypoints = keypoints;
+      c.max_detections = cap;
+      const auto r = decode_yolo26(
+        t.data(), t.size(),
+        {1, static_cast<std::int64_t>(rows.size()), 6 + 3 * keypoints}, c);
+      ASSERT_TRUE(r.ok) << r.error;
+      ASSERT_EQ(r.detections.size(), 1U);
+      EXPECT_EQ(r.detections[0].class_id, 3);
+    }
+  }
+}
+
+TEST(Yolo26Decoder, ClassCountBoundsTheClassId)
+{
+  const std::vector<float> t = {0, 0, 2, 2, 0.9F, 8, 0, 0, 2, 2, 0.8F, 0};
+  Yolo26Config c;
+  c.num_classes = 9;
+  EXPECT_EQ(decode_yolo26(t.data(), t.size(), {1, 2, 6}, c).detections.size(), 2U);
+  c.num_classes = 0;
+  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 2, 6}, c).ok);
 }
 
 TEST(Yolo26Decoder, CAbiMatchesCore)

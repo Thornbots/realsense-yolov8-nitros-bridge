@@ -294,6 +294,7 @@ def generate_launch_description():
             parameters=[{
                 'confidence_threshold': confidence_threshold,
                 'num_keypoints':        num_keypoints,
+                'num_classes':          num_classes,
                 'output_tensor_name':   output_tensor_names[0],
             }],
         )
