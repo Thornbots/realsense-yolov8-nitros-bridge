@@ -117,5 +117,27 @@ class VisualizerDecoderTest(unittest.TestCase):
                 self.assertEqual(self.warnings(decoder, visualizer), [])
 
 
+class NetworkSizeTest(unittest.TestCase):
+
+    def evaluate(self, decoder, width, height):
+        return components(*evaluate(
+            decoder=decoder, network_image_width=width, network_image_height=height))
+
+    def test_supported_sizes(self):
+        for decoder, size, plugin in (('yolov8', '640', 'YoloV8DecoderNode'),
+                                      ('yolo26', '640', 'Yolo26DecoderNode'),
+                                      ('yolo26', '960', 'Yolo26DecoderNode')):
+            with self.subTest(decoder=decoder, size=size):
+                graph = self.evaluate(decoder, size, size)
+                self.assertIn(plugin, graph)
+                self.assertEqual(graph['RoiDepthNode']['network_width'], int(size))
+
+    def test_yolov8_rejects_other_anchor_counts(self):
+        for width, height in (('960', '960'), ('640', '480'), ('650', '640')):
+            with self.subTest(width=width, height=height):
+                with self.assertRaisesRegex(RuntimeError, f'640x640.*got {width}x{height}'):
+                    self.evaluate('yolov8', width, height)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -75,6 +75,17 @@ def parse_boolean(context, name):
         raise RuntimeError(f"{name} must be true, false, 1 or 0, got '{value}'") from None
 
 
+def check_yolov8_network_size(width, height):
+    """Reject sizes whose output isaac_ros_yolov8 would misread: it assumes 8400 anchors."""
+    anchors = sum((width // stride) * (height // stride) for stride in (8, 16, 32))
+    if width % 32 or height % 32 or anchors != 8400:
+        raise RuntimeError(
+            f'decoder:=yolov8 supports only a 640x640 network input (8400 anchors), got '
+            f'{width}x{height}: it would read box coordinates as class scores. Set '
+            'network_image_width and network_image_height to 640 with a model exported at '
+            'that size, or use a YOLO26 model with decoder:=yolo26.')
+
+
 def generate_launch_description():
 
     launch_args = [
@@ -222,6 +233,8 @@ def generate_launch_description():
         decoder = perform('decoder')
         if decoder not in ('yolov8', 'yolo26'):
             raise RuntimeError(f"decoder must be 'yolov8' or 'yolo26', got '{decoder}'")
+        if decoder == 'yolov8':
+            check_yolov8_network_size(int(network_w), int(network_h))
         if decoder == 'yolo26' and flags['enable_visualizer']:
             launch.logging.get_logger('isaac_ros_yolov8_realsense').warning(
                 'enable_visualizer has no overlay for decoder:=yolo26: the visualizer reads '
