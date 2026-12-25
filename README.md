@@ -109,7 +109,8 @@ topic constants in the launch file.
 ## Launch arguments
 
 Only `engine_file_path` has no usable default. Pass others as `name:=value`;
-list-valued ones as JSON strings.
+list-valued ones as JSON strings. Flags take `true`, `false`, `1` or `0` in any
+case; anything else stops the launch.
 
 | Group | Arguments (default) |
 | --- | --- |

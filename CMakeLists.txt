@@ -96,6 +96,8 @@ if(BUILD_TESTING)
   add_test(NAME test_yolo26_ctypes COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/test/test_yolo26_ctypes.py
     $<TARGET_FILE:${PROJECT_NAME}_yolo26_c>)
+  add_test(NAME test_launch COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/test_launch.py)
   ament_add_gtest(test_yolo26_decoder test/test_yolo26_decoder.cpp)
   target_link_libraries(test_yolo26_decoder ${PROJECT_NAME}_yolo26_core ${PROJECT_NAME}_yolo26_c)
 endif()

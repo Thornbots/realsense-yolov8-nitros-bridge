@@ -31,7 +31,8 @@ import shutil
 from ament_index_python.packages import get_package_share_directory
 import launch
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
-from launch.conditions import IfCondition
+from launch.conditions import evaluate_condition_expression, IfCondition
+from launch.conditions import InvalidConditionExpressionError
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer
@@ -60,6 +61,18 @@ DEFAULT_NETWORK_H = '640'
 # standard path so the default works both inside and outside the container.
 ISAAC_ROS_WS = os.environ.get('ISAAC_ROS_WS', '/workspaces/isaac_ros-dev')
 DEFAULT_SNAPSHOT_DIR = os.path.join(ISAAC_ROS_WS, 'data', 'realsense-captures')
+
+BOOLEAN_ARGS = ('verbose', 'force_engine_update', 'enable_serial_bridge', 'enable_visualizer',
+                'debug_log', 'camera_initial_reset', 'enable_snapshot')
+
+
+def parse_boolean(context, name):
+    """Read a flag as IfCondition does: true/false/1/0, any case."""
+    try:
+        return evaluate_condition_expression(context, [LaunchConfiguration(name)])
+    except InvalidConditionExpressionError:
+        value = LaunchConfiguration(name).perform(context)
+        raise RuntimeError(f"{name} must be true, false, 1 or 0, got '{value}'") from None
 
 
 def generate_launch_description():
@@ -164,11 +177,14 @@ def generate_launch_description():
         def perform(name):
             return LaunchConfiguration(name).perform(context)
 
+        # Reject a bad flag before any side effect or node start.
+        flags = {name: parse_boolean(context, name) for name in BOOLEAN_ARGS}
+
         # ── Pre-launch disk check ─────────────────────────────────────────────
         # This block is the ONLY thing that is conditional on enable_snapshot.
         # It runs in Python before any ROS nodes start, so a full disk produces
         # a clean error message instead of a C++ exception buried in the log.
-        if LaunchConfiguration('enable_snapshot').perform(context) == 'True':
+        if flags['enable_snapshot']:
             snap_dir = LaunchConfiguration('snapshot_output_dir').perform(context)
             limit_pct = float(LaunchConfiguration('snapshot_disk_limit_pct').perform(context))
             os.makedirs(snap_dir, exist_ok=True)
@@ -201,8 +217,6 @@ def generate_launch_description():
         input_binding_names = json.loads(perform('input_binding_names'))
         output_tensor_names = json.loads(perform('output_tensor_names'))
         output_binding_names = json.loads(perform('output_binding_names'))
-        verbose = LaunchConfiguration('verbose').perform(context) == 'True'
-        force_engine_update = LaunchConfiguration('force_engine_update').perform(context) == 'True'
         confidence_threshold = float(LaunchConfiguration('confidence_threshold').perform(context))
         nms_threshold = float(LaunchConfiguration('nms_threshold').perform(context))
         decoder = perform('decoder')
@@ -239,7 +253,7 @@ def generate_launch_description():
             namespace='',
             parameters=[
                 os.path.join(pkg_share, 'config', 'realsense_960x540x60.yaml'),
-                {'initial_reset': perform('camera_initial_reset') == 'True'},
+                {'initial_reset': flags['camera_initial_reset']},
             ],
             remappings=[
                 ('/camera/color/image_raw', REALSENSE_COLOR_TOPIC),
@@ -263,8 +277,8 @@ def generate_launch_description():
                 'output_tensor_names':  output_tensor_names,
                 'input_tensor_names':   input_tensor_names,
                 'input_binding_names':  input_binding_names,
-                'verbose':              verbose,
-                'force_engine_update':  force_engine_update,
+                'verbose':              flags['verbose'],
+                'force_engine_update':  flags['force_engine_update'],
             }],
         )
 
@@ -359,7 +373,7 @@ def generate_launch_description():
             yolo26_decoder_node if decoder == 'yolo26' else yolov8_decoder_node,
             roi_depth_node,
         ]
-        if LaunchConfiguration('enable_snapshot').perform(context) == 'True':
+        if flags['enable_snapshot']:
             node_descriptions.append(snapshot_node)
             print(f'[isaac_ros_yolov8_realsense] Snapshot enabled → '
                   f'{LaunchConfiguration("snapshot_output_dir").perform(context)} '
@@ -433,7 +447,7 @@ def generate_launch_description():
             launch_arguments={
                 'device':                  LaunchConfiguration('serial_device'),
                 'baudrate':                LaunchConfiguration('serial_baudrate'),
-                'debug_log':               LaunchConfiguration('debug_log'),
+                'debug_log':               str(flags['debug_log']),
             }.items(),
             condition=IfCondition(LaunchConfiguration('enable_serial_bridge')),
         )
