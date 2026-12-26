@@ -23,11 +23,17 @@ Terminal 1 — robot and aiming:
 ros2 launch thornbots_pkg auto.launch.py
 ```
 
-Terminal 2 — perception, using the TensorRT engine built for this robot:
+Terminal 2 — perception, with the model, size and decoder the boot service
+uses. The values are [`launch.env`](../isaac-ros-startup/launch.env)'s
+defaults; if the robot's `/etc/thornbots/launch.env` differs, use its values.
+The engine must already exist (the service builds it on first start):
 
 ```bash
 ros2 launch realsense_yolov8_nitros_bridge isaac_ros_yolov8_realsense.launch.py \
-    engine_file_path:=/workspaces/isaac_ros-dev/isaac_ros_assets/models/yolo11/yolo11s_fp16.plan \
+    engine_file_path:=/workspaces/isaac_ros-dev/isaac_ros_assets/models/yolo26/yolo26s_26_midseason_v4_fp16.plan \
+    decoder:=yolo26 num_keypoints:=4 num_classes:=8 \
+    network_image_width:=960 network_image_height:=960 \
+    confidence_threshold:=0.25 nms_threshold:=0.45 \
     enable_serial_bridge:=False
 ```
 
@@ -37,25 +43,17 @@ its referee subscription supplies team colour. Stop both launches with
 Ctrl+C. For perception alone, run only terminal 2. Stop any standalone
 ROI camera launch before starting it.
 
-YOLO26 corner-keypoint pose model (not the default; add to terminal 2):
-
-```bash
-ros2 launch realsense_yolov8_nitros_bridge isaac_ros_yolov8_realsense.launch.py \
-    engine_file_path:=<yolo26s-pose plan> decoder:=yolo26 num_keypoints:=4 \
-    enable_serial_bridge:=False
-```
-
-`decoder:=yolo26` starts `yolo26_decoder` instead of `yolov8_decoder_node`,
-publishes `/cv/armor_keypoints` and sets `roi_depth_node` to
-`input_mode: armor_keypoints`. The engine must be a static, end-to-end
-(NMS-free) export whose `output0` is `[1, N, 6+3K]`; see
+The launch file's own defaults are `decoder:=yolov8` at 640×640, for older
+YOLOv8/YOLO11 box models. `decoder:=yolo26` starts `yolo26_decoder` instead of
+`yolov8_decoder_node`, publishes `/cv/armor_keypoints` and sets
+`roi_depth_node` to `input_mode: armor_keypoints`. The engine must be a
+static, end-to-end (NMS-free) export whose `output0` is `[1, N, 6+3K]`; see
 [Components](#components).
 
-The engine is a per-Orin TensorRT plan built from `best.onnx`
-(`Thornbots/trained-models`, LFS, `detect/yolo11s_realsense/v1/weights/`);
-rebuild it on each Orin after a TensorRT upgrade. See the
-[boot service](../isaac-ros-startup/README.md) (`launch.env` holds the same
-paths).
+The engine is a per-Orin TensorRT plan built from the ONNX that `launch.env`
+names. To rebuild it, for example after a TensorRT upgrade, stop the service,
+move the plan and its `.sha256` aside, and start the service
+([engine plan](../isaac-ros-startup/README.md#design-notes)).
 
 ## Build
 
