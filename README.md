@@ -67,7 +67,8 @@ source install/setup.bash
 Runtime dependencies are `isaac_ros_dnn_image_encoder`, `isaac_ros_yolov8`,
 `isaac_ros_tensor_rt`, `realsense2_camera`, `roi_depth_query` and
 `dji_serial_bridge`. The package installs `launch/` and `config/` and builds
-one component library (CUDA runtime, `cv_bridge`, OpenCV).
+two component libraries (camera and snapshot: CUDA runtime, `cv_bridge`,
+OpenCV; YOLO26 decoder) and the YOLO26 C library.
 
 ## Pipeline
 
