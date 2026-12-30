@@ -1,18 +1,9 @@
 # realsense-yolov8-nitros-bridge
 
-Follow [workspace rules](../AGENTS.md) and [CI](../docs/CI.md).
-ROS package: `realsense_yolov8_nitros_bridge`.
-Read [copy boundary](README.md#copy-boundary) and
-[pipeline composition](README.md#pipeline)
-before changing the pipeline; incorrect composition silently adds a frame copy.
+Follow [workspace rules](../AGENTS.md). ROS package: `realsense_yolov8_nitros_bridge`.
 
-## Scope
-
-Own camera → NITROS → YOLO and `/detections_output`. Depth/bearing belongs to
-`Realsense_ROI_Depth_Rectifier`, selection/tracking to `thornbots_pkg`.
-
-## Open
-
-Robot acceptance and rebuilding the TensorRT plan per Orin:
-[ROADMAP](../docs/ROADMAP.md#later-needs-a-robot) and
-[full pipeline](README.md#full-robot-pipeline).
+- Read [Constraints](README.md#constraints) before changing the launch file or
+  camera config: a wrong composition silently adds a frame copy, and a wrong model
+  size or class count segfaults.
+- This package owns camera → YOLO only. Depth and plate pose belong to
+  `Realsense_ROI_Depth_Rectifier`, selection and tracking to `thornbots_pkg`.

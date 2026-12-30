@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(realsense_yolov8_nitros_bridge LANGUAGES CXX)
 
-# ── C++ standard ──────────────────────────────────────────────────────────────
 if(NOT CMAKE_CXX_STANDARD)
   set(CMAKE_CXX_STANDARD 17)
 endif()
@@ -10,10 +9,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# ── Dependencies ──────────────────────────────────────────────────────────────
-# ISAAC_COMPONENTS=OFF builds only the YOLO26 decoding core and its test, for
-# hosts without Isaac ROS/CUDA (the Mac container). Robots and CI keep the
-# default ON, where every dependency is REQUIRED so nothing is silently skipped.
+# OFF builds only the YOLO26 decoding core and its tests, for hosts without Isaac ROS/CUDA.
 option(ISAAC_COMPONENTS "Build the Isaac ROS / CUDA components" ON)
 find_package(ament_cmake REQUIRED)
 if(ISAAC_COMPONENTS)
@@ -28,7 +24,6 @@ if(ISAAC_COMPONENTS)
   find_package(dji_serial_bridge REQUIRED)
 endif()
 
-# ── Pure C++ YOLO26 decoding core (no ROS, no CUDA) ───────────────────────────
 add_library(${PROJECT_NAME}_yolo26_core STATIC src/yolo26_decoder.cpp)
 target_include_directories(${PROJECT_NAME}_yolo26_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -39,7 +34,6 @@ add_library(${PROJECT_NAME}_yolo26_c SHARED src/yolo26_c.cpp)
 target_link_libraries(${PROJECT_NAME}_yolo26_c ${PROJECT_NAME}_yolo26_core)
 set(INSTALL_TARGETS ${PROJECT_NAME}_yolo26_core ${PROJECT_NAME}_yolo26_c)
 
-# ── Camera bridge + snapshot components (need NITROS, CUDA, cv_bridge) ───────
 if(ISAAC_COMPONENTS)
   add_library(${PROJECT_NAME}_component SHARED
     src/nitros_realsense_bridge_node.cpp
@@ -60,7 +54,6 @@ if(ISAAC_COMPONENTS)
   list(APPEND INSTALL_TARGETS ${PROJECT_NAME}_component)
 endif()
 
-# ── YOLO26 decoder component (needs the tensor list and armor messages) ──────
 if(ISAAC_COMPONENTS)
   add_library(${PROJECT_NAME}_yolo26_component SHARED src/yolo26_decoder_node.cpp)
   target_link_libraries(${PROJECT_NAME}_yolo26_component ${PROJECT_NAME}_yolo26_core)
@@ -73,7 +66,6 @@ if(ISAAC_COMPONENTS)
   list(APPEND INSTALL_TARGETS ${PROJECT_NAME}_yolo26_component)
 endif()
 
-# ── Installation ──────────────────────────────────────────────────────────────
 install(TARGETS ${INSTALL_TARGETS}
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -87,7 +79,6 @@ install(DIRECTORY launch
 )
 install(DIRECTORY config/ DESTINATION share/${PROJECT_NAME}/config)
 
-# ── Tests ─────────────────────────────────────────────────────────────────────
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()

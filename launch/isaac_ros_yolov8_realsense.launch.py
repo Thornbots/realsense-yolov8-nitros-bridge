@@ -15,15 +15,6 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-RealSense -> YOLOv8 -> ROI depth pipeline launch file.
-
-Runtime topics have NO /camera/ prefix (e.g. /color/image_raw,
-/cv/panel_detections). Full topic layout/inference chain/usage are in
-README.md — see there before renaming topics or adding a namespace. Only
-engine_file_path is required; pass other args as plain name:=value.
-"""
-
 import json
 import os
 import shutil
@@ -41,25 +32,19 @@ from launch_ros.actions import Node as LaunchNode
 from launch_ros.descriptions import ComposableNode
 
 
-# ── Topic roots ───────────────────────────────────────────────────────────────
-# realsense-ros 4.56 publishes node-private topics (~/color/image_raw ->
-# /camera/color/image_raw for name='camera', namespace=''). The camera node
-# remaps the ones used here back to root, the names sim and 4.51.1 use.
+# realsense-ros publishes under /camera; the camera node remaps these back to root, where sim
+# publishes them too.
 REALSENSE_COLOR_TOPIC = '/color/image_raw'
 REALSENSE_INFO_TOPIC = '/color/camera_info'
 REALSENSE_DEPTH_NS = '/depth'
 REALSENSE_COLOR_NS = '/color'
 REALSENSE_EXTRINSICS_TOPIC = '/extrinsics/depth_to_color'
 
-# ── Defaults ──────────────────────────────────────────────────────────────────
 DEFAULT_INPUT_W = '960'
 DEFAULT_INPUT_H = '540'
 DEFAULT_NETWORK_W = '640'
 DEFAULT_NETWORK_H = '640'
 
-# ── Snapshot defaults ─────────────────────────────────────────────────────────
-# ISAAC_ROS_WS is set in the Isaac ROS Docker environment. Falls back to the
-# standard path so the default works both inside and outside the container.
 ISAAC_ROS_WS = os.environ.get('ISAAC_ROS_WS', '/workspaces/isaac_ros-dev')
 DEFAULT_SNAPSHOT_DIR = os.path.join(ISAAC_ROS_WS, 'data', 'realsense-captures')
 
@@ -68,7 +53,6 @@ BOOLEAN_ARGS = ('verbose', 'force_engine_update', 'enable_serial_bridge', 'enabl
 
 
 def parse_boolean(context, name):
-    """Read a flag as IfCondition does: true/false/1/0, any case."""
     try:
         return evaluate_condition_expression(context, [LaunchConfiguration(name)])
     except InvalidConditionExpressionError:
@@ -77,7 +61,7 @@ def parse_boolean(context, name):
 
 
 def check_yolov8_network_size(width, height):
-    """Reject sizes whose output isaac_ros_yolov8 would misread: it assumes 8400 anchors."""
+    """isaac_ros_yolov8 assumes 8400 anchors and misreads any other output size."""
     anchors = sum((width // stride) * (height // stride) for stride in (8, 16, 32))
     if width % 32 or height % 32 or anchors != 8400:
         raise RuntimeError(
@@ -149,7 +133,6 @@ def generate_launch_description():
         DeclareLaunchArgument('priority_class_ids', default_value='[2, 6]',
                               description='Class IDs treated as high-value targets (the 3rd '
                               'target in each 0-3 / 4-7 team group)'),
-        # ── DJI serial bridge ────────────────────────────────────────────────
         DeclareLaunchArgument('enable_serial_bridge', default_value='True',
                               description='Also launch dji_serial_bridge_node (the '
                               'point_to_cv_target adapter comes from '
@@ -170,7 +153,6 @@ def generate_launch_description():
                               description='MCB serial device path'),
         DeclareLaunchArgument('serial_baudrate', default_value='115200',
                               description='MCB serial baud rate'),
-        # ── Image snapshot ───────────────────────────────────────────────────
         DeclareLaunchArgument('enable_snapshot', default_value='False',
                               description='Capture training images from /color/image_raw to disk'),
         DeclareLaunchArgument('snapshot_output_dir', default_value=DEFAULT_SNAPSHOT_DIR,
@@ -189,13 +171,8 @@ def generate_launch_description():
         def perform(name):
             return LaunchConfiguration(name).perform(context)
 
-        # Reject a bad flag before any side effect or node start.
         flags = {name: parse_boolean(context, name) for name in BOOLEAN_ARGS}
 
-        # ── Pre-launch disk check ─────────────────────────────────────────────
-        # This block is the ONLY thing that is conditional on enable_snapshot.
-        # It runs in Python before any ROS nodes start, so a full disk produces
-        # a clean error message instead of a C++ exception buried in the log.
         if flags['enable_snapshot']:
             snap_dir = LaunchConfiguration('snapshot_output_dir').perform(context)
             limit_pct = float(LaunchConfiguration('snapshot_disk_limit_pct').perform(context))
@@ -213,8 +190,6 @@ def generate_launch_description():
                     'or snapshot_disk_limit_pct:=<higher_value>.\n'
                 )
 
-        # ── Resolve launch arguments ──────────────────────────────────────────
-        # Everything below runs unconditionally — snapshot or not.
         input_w = LaunchConfiguration('input_image_width').perform(context)
         input_h = LaunchConfiguration('input_image_height').perform(context)
         network_w = LaunchConfiguration('network_image_width').perform(context)
@@ -262,11 +237,6 @@ def generate_launch_description():
         print(f'[isaac_ros_yolov8_realsense] Extrinsics topic: {REALSENSE_EXTRINSICS_TOPIC}')
         print(f'[isaac_ros_yolov8_realsense] Team-filter RefSysStatus topic: {ref_sys_topic}')
 
-        # ── RealSense composable node ─────────────────────────────────────────
-        # Stream profiles are set via YAML so they are available in the parameter
-        # server before the node's constructor runs, preventing the Stop/Start
-        # cycle that causes the "re-enable stream" warnings and UVC watchdog
-        # failures at high FPS.
         realsense_node = ComposableNode(
             package='realsense2_camera',
             plugin='realsense2_camera::RealSenseNodeFactory',
@@ -286,7 +256,6 @@ def generate_launch_description():
             extra_arguments=[{'use_intra_process_comms': True}],
         )
 
-        # ── TensorRT inference node ───────────────────────────────────────────
         tensor_rt_node = ComposableNode(
             name='tensor_rt',
             package='isaac_ros_tensor_rt',
@@ -303,8 +272,6 @@ def generate_launch_description():
             }],
         )
 
-        # ── YOLOv8 decoder node ───────────────────────────────────────────────
-        # Publishes /detections_output (Detection2DArray) in 640×640 network space
         yolov8_decoder_node = ComposableNode(
             name='yolov8_decoder_node',
             package='isaac_ros_yolov8',
@@ -312,16 +279,11 @@ def generate_launch_description():
             parameters=[{
                 'confidence_threshold': confidence_threshold,
                 'nms_threshold':        nms_threshold,
-                # CRITICAL: must match the number of classes in your model.
-                # The C++ decoder defaults to 80 (COCO) and hardcodes 8400
-                # output anchors. With a smaller model the decoder walks off
-                # the end of the output tensor → silent segfault, no error log.
+                # Must match the model, or the decoder reads past the tensor and segfaults.
                 'num_classes':          num_classes,
             }],
         )
 
-        # ── YOLO26 decoder node ───────────────────────────────────────────────
-        # End-to-end (NMS-free) output -> /cv/armor_keypoints, capture stamp kept.
         yolo26_decoder_node = ComposableNode(
             name='yolo26_decoder',
             package='realsense_yolov8_nitros_bridge',
@@ -334,25 +296,16 @@ def generate_launch_description():
             }],
         )
 
-        # ── ROI depth node ────────────────────────────────────────────────────
-        # depth_ns / color_ns must match the actual published topic roots.
-        # With name='camera', namespace='': topics are at /depth/... and /color/...
-        # Driven directly by /detections_output (network space) -- it scales
-        # each bbox to color space and deprojects internally, emitting ALL
-        # detections on /cv/panel_detections. Team filtering/picking moved
-        # downstream to thornbots_pkg's target_selector.py (post-depth, 3D).
         roi_depth_node = ComposableNode(
             package='roi_depth_query',
             plugin='roi_depth_query::RoiDepthNode',
             name='roi_depth_node',
-            # input_mode 'armor_keypoints' reads /cv/armor_keypoints and solves
-            # plate pose with armor_geometry.yaml (the geometry's one home).
             parameters=[os.path.join(get_package_share_directory('roi_depth_query'),
                                      'config', 'armor_geometry.yaml'), {
                 **({'input_mode': 'armor_keypoints'} if decoder == 'yolo26' else {}),
-                'depth_ns':               REALSENSE_DEPTH_NS,         # '/depth'
-                'color_ns':               REALSENSE_COLOR_NS,         # '/color'
-                'depth_scale':            0.001,   # D435i Z16: raw uint16 → metres
+                'depth_ns':               REALSENSE_DEPTH_NS,
+                'color_ns':               REALSENSE_COLOR_NS,
+                'depth_scale':            0.001,   # Z16 to metres
                 'min_depth_m':            0.1,
                 'max_depth_m':            10.0,
                 'center_sample_fraction': center_sample_frac,
@@ -367,10 +320,6 @@ def generate_launch_description():
             extra_arguments=[{'use_intra_process_comms': True}],
         )
 
-        # ── Image snapshot node ───────────────────────────────────────────────
-        # Defined unconditionally; only appended to the container when
-        # enable_snapshot:=True. Remaps its generic 'image' sub to the actual
-        # realsense color topic so the same node works with any camera source.
         snapshot_node = ComposableNode(
             package='realsense_yolov8_nitros_bridge',
             plugin='realsense_nitros_bridge::ImageSnapshotNode',
@@ -386,9 +335,6 @@ def generate_launch_description():
             extra_arguments=[{'use_intra_process_comms': True}],
         )
 
-        # ── Build container node list ─────────────────────────────────────────
-        # Start with the nodes that always run, then conditionally append
-        # the snapshot node. The container is created from this list below.
         node_descriptions = [
             realsense_node,
             tensor_rt_node,
@@ -401,7 +347,6 @@ def generate_launch_description():
                   f'{LaunchConfiguration("snapshot_output_dir").perform(context)} '
                   f'every {LaunchConfiguration("snapshot_interval_ms").perform(context)} ms')
 
-        # ── Shared component container ────────────────────────────────────────
         container = ComposableNodeContainer(
             name='yolov8_realsense_container',
             namespace='',
@@ -410,20 +355,18 @@ def generate_launch_description():
             composable_node_descriptions=node_descriptions,
             output='screen',
             arguments=['--ros-args', '--log-level', 'INFO'],
-            # Without it the other processes (extrinsics_relay waiting for a dead
-            # camera) keep the launch up, and systemd never restarts the robot.
+            # Otherwise the other processes keep the launch up and systemd never restarts it.
             on_exit=Shutdown(reason='the perception container exited'),
         )
 
-        # ── DNN Image Encoder ─────────────────────────────────────────────────
         encoder_dir = get_package_share_directory('isaac_ros_dnn_image_encoder')
         yolov8_encoder_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(encoder_dir, 'launch', 'dnn_image_encoder.launch.py')
             ),
             launch_arguments={
-                'image_input_topic':       REALSENSE_COLOR_TOPIC,  # '/color/image_raw'
-                'camera_info_input_topic': REALSENSE_INFO_TOPIC,   # '/color/camera_info'
+                'image_input_topic':       REALSENSE_COLOR_TOPIC,
+                'camera_info_input_topic': REALSENSE_INFO_TOPIC,
                 'tensor_output_topic':     '/tensor_pub',
                 'input_image_width':       input_w,
                 'input_image_height':      input_h,
@@ -432,8 +375,7 @@ def generate_launch_description():
                 'image_mean':              image_mean,
                 'image_stddev':            image_stddev,
                 'input_encoding':          encoding,
-                # 4.x names the output tensor 'output_tensor' by default;
-                # TensorRTNode looks it up by input_tensor_names.
+                # TensorRTNode looks the tensor up by this name; the encoder's own default differs.
                 'tensor_name':             input_tensor_names[0],
                 'attach_to_shared_component_container': 'True',
                 'component_container_name':             'yolov8_realsense_container',
@@ -441,28 +383,17 @@ def generate_launch_description():
             }.items(),
         )
 
-        # ── Extrinsics relay ──────────────────────────────────────────────────
-        # Standalone node (not composable) — subscribes to the extrinsics topic
-        # with TRANSIENT_LOCAL QoS (realsense-ros 4.56 latches it) and pushes the
-        # result into roi_depth_node's parameter server, then exits.
         extrinsics_relay = LaunchNode(
             package='roi_depth_query',
             executable='extrinsics_relay_node',
             name='extrinsics_relay',
             parameters=[{
-                'extrinsics_topic': REALSENSE_EXTRINSICS_TOPIC,  # '/extrinsics/depth_to_color'
+                'extrinsics_topic': REALSENSE_EXTRINSICS_TOPIC,
                 'target_node':      '/roi_depth_node',
             }],
             output='screen',
         )
 
-        # ── DJI serial bridge ──────────────────────────────────────────────────
-        # Brings up dji_serial_bridge_node (talks to the MCB over UART) --
-        # point_to_cv_target_node (converts target_selector.py's picked
-        # /cv/panel_detection, itself grouped from roi_depth_node's
-        # /cv/panel_detections, into the CVTarget message the bridge expects)
-        # is launched separately by thornbots_pkg's auto.launch.py (not by this
-        # file).
         serial_bridge = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(
@@ -476,11 +407,6 @@ def generate_launch_description():
             }.items(),
             condition=IfCondition(LaunchConfiguration('enable_serial_bridge')),
         )
-        # ── Detection picker visualizer ───────────────────────────────────────
-        # Regular rclpy node (not composable). Params mirror target_selector.py's
-        # 2D-era scoring so the overlay reflects roughly the same picking logic
-        # (pre-depth, for bench debugging). Letterboxes the colour image into
-        # network space itself: the 4.x encoder publishes no resize image.
         visualizer = LaunchNode(
             package='roi_depth_query',
             executable='detection_picker_visualizer',
