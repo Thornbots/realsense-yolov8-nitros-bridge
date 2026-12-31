@@ -13,6 +13,7 @@
 // limitations under the License.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <limits>
 #include <string>
 #include <vector>
@@ -120,8 +121,8 @@ TEST(Yolo26Decoder, MaxDetectionsKeepsHighestScores)
 {
   const std::vector<float> t = {
     0, 0, 2, 2, 0.4F, 0,
-    0, 0, 2, 2, 0.9F, 1,
-    0, 0, 2, 2, 0.6F, 2};
+    10, 0, 12, 2, 0.9F, 1,
+    20, 0, 22, 2, 0.6F, 2};
   Yolo26Config c;
   c.max_detections = 2;
   const auto r = decode_yolo26(t.data(), t.size(), {1, 3, 6}, c);
@@ -171,12 +172,124 @@ TEST(Yolo26Decoder, MalformedRowsAreDroppedBeforeTheCap)
 
 TEST(Yolo26Decoder, ClassCountBoundsTheClassId)
 {
-  const std::vector<float> t = {0, 0, 2, 2, 0.9F, 8, 0, 0, 2, 2, 0.8F, 0};
+  const std::vector<float> t = {0, 0, 2, 2, 0.9F, 8, 10, 0, 12, 2, 0.8F, 0};
   Yolo26Config c;
   c.num_classes = 9;
   EXPECT_EQ(decode_yolo26(t.data(), t.size(), {1, 2, 6}, c).detections.size(), 2U);
   c.num_classes = 0;
   EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 2, 6}, c).ok);
+}
+
+// Rows are {x1, score, class}: 100x20 boxes offset only in x, so a shift of s gives IoU
+// (100 - s) / (100 + s).
+std::vector<int> surviving_classes(
+  const std::vector<std::array<float, 3>> & boxes, const Yolo26Config & config)
+{
+  std::vector<float> t;
+  for (const auto & b : boxes) {
+    t.insert(t.end(), {b[0], 0, b[0] + 100, 20, b[1], b[2]});
+  }
+  const auto r = decode_yolo26(
+    t.data(), t.size(), {1, static_cast<std::int64_t>(boxes.size()), 6}, config);
+  EXPECT_TRUE(r.ok) << r.error;
+  std::vector<int> classes;
+  for (const auto & d : r.detections) {
+    classes.push_back(d.class_id);
+  }
+  return classes;
+}
+
+using Classes = std::vector<int>;
+
+TEST(Yolo26Duplicates, SameClassKeepsTheMoreConfident)
+{
+  const std::vector<float> t = {
+    0, 0, 100, 20, 0.5F, 3,
+    10, 0, 110, 20, 0.9F, 3};
+  const auto r = decode_yolo26(t.data(), t.size(), {1, 2, 6}, Yolo26Config{});
+  ASSERT_TRUE(r.ok) << r.error;
+  ASSERT_EQ(r.detections.size(), 1U);
+  EXPECT_FLOAT_EQ(r.detections[0].confidence, 0.9F);
+  EXPECT_FLOAT_EQ(r.detections[0].center_x, 60.0F);
+}
+
+TEST(Yolo26Duplicates, DifferentClassesKeepTheMoreConfident)
+{
+  EXPECT_EQ(surviving_classes({{0, 0.5F, 1}, {10, 0.9F, 5}}, {}), (Classes{5}));
+  EXPECT_EQ(surviving_classes({{0, 0.9F, 1}, {10, 0.5F, 5}}, {}), (Classes{1}));
+}
+
+TEST(Yolo26Duplicates, NeighboursAreKeptInRowOrder)
+{
+  EXPECT_EQ(
+    surviving_classes({{0, 0.5F, 0}, {95, 0.9F, 1}, {195, 0.7F, 2}, {400, 0.8F, 3}}, {}),
+    (Classes{0, 1, 2, 3}));
+}
+
+TEST(Yolo26Duplicates, SurvivorsKeepRowOrder)
+{
+  EXPECT_EQ(
+    surviving_classes({{0, 0.5F, 0}, {300, 0.6F, 1}, {310, 0.9F, 2}, {600, 0.7F, 3}}, {}),
+    (Classes{0, 2, 3}));
+}
+
+TEST(Yolo26Duplicates, ThresholdIsInclusive)
+{
+  // IoU is exactly 75 / 125 = 0.6, then 74 / 126.
+  EXPECT_EQ(surviving_classes({{0, 0.9F, 0}, {25, 0.8F, 1}}, {}), (Classes{0}));
+  EXPECT_EQ(surviving_classes({{0, 0.9F, 0}, {26, 0.8F, 1}}, {}), (Classes{0, 1}));
+}
+
+TEST(Yolo26Duplicates, DroppedBoxDoesNotDropTheNextInAChain)
+{
+  // Adjacent boxes overlap at 0.67, the ends at 0.43.
+  EXPECT_EQ(surviving_classes({{0, 0.9F, 0}, {20, 0.8F, 1}, {40, 0.7F, 2}}, {}), (Classes{0, 2}));
+  EXPECT_EQ(surviving_classes({{40, 0.7F, 2}, {20, 0.8F, 1}, {0, 0.9F, 0}}, {}), (Classes{2, 0}));
+  EXPECT_EQ(surviving_classes({{0, 0.8F, 0}, {20, 0.9F, 1}, {40, 0.7F, 2}}, {}), (Classes{1}));
+}
+
+TEST(Yolo26Duplicates, EqualConfidenceKeepsTheEarlierRow)
+{
+  EXPECT_EQ(surviving_classes({{0, 0.8F, 1}, {10, 0.8F, 2}}, {}), (Classes{1}));
+  EXPECT_EQ(surviving_classes({{10, 0.8F, 2}, {0, 0.8F, 1}}, {}), (Classes{2}));
+}
+
+TEST(Yolo26Duplicates, ZeroTurnsItOff)
+{
+  const std::vector<std::array<float, 3>> boxes = {
+    {0, 0.5F, 0}, {0, 0.9F, 1}, {5, 0.9F, 2}, {300, 0.7F, 3}};
+  Yolo26Config c;
+  c.duplicate_iou_threshold = 0.0F;
+  EXPECT_EQ(surviving_classes(boxes, c), (Classes{0, 1, 2, 3}));
+  c.max_detections = 3;
+  EXPECT_EQ(surviving_classes(boxes, c), (Classes{1, 2, 3}));
+}
+
+TEST(Yolo26Duplicates, DroppedBeforeTheMaxDetectionsCut)
+{
+  const std::vector<std::array<float, 3>> boxes = {
+    {300, 0.6F, 0}, {0, 0.8F, 1}, {10, 0.9F, 2}, {600, 0.5F, 3}};
+  Yolo26Config c;
+  c.max_detections = 2;
+  EXPECT_EQ(surviving_classes(boxes, c), (Classes{2, 0}));
+  c.max_detections = 3;
+  EXPECT_EQ(surviving_classes(boxes, c), (Classes{0, 2, 3}));
+}
+
+TEST(Yolo26Duplicates, ThresholdOutsideZeroToOneIsRejected)
+{
+  const std::vector<float> t = {0, 0, 2, 2, 0.9F, 0};
+  Yolo26Config c;
+  for (const float bad : {-0.1F, 1.1F, std::numeric_limits<float>::quiet_NaN()}) {
+    c.duplicate_iou_threshold = bad;
+    const auto r = decode_yolo26(t.data(), t.size(), {1, 1, 6}, c);
+    EXPECT_FALSE(r.ok) << bad;
+    EXPECT_NE(r.error.find("duplicate_iou_threshold"), std::string::npos) << r.error;
+  }
+  for (const float good : {0.0F, 1.0F}) {
+    c.duplicate_iou_threshold = good;
+    EXPECT_TRUE(decode_yolo26(t.data(), t.size(), {1, 1, 6}, c).ok) << good;
+  }
 }
 
 TEST(Yolo26Decoder, CAbiMatchesCore)

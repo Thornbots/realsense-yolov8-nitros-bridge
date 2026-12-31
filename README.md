@@ -29,7 +29,7 @@ ros2 launch realsense_yolov8_nitros_bridge isaac_ros_yolov8_realsense.launch.py 
     engine_file_path:=/workspaces/isaac_ros-dev/isaac_ros_assets/models/yolo26/yolo26s_26_midseason_v4_fp16.plan \
     decoder:=yolo26 num_keypoints:=4 num_classes:=8 \
     network_image_width:=960 network_image_height:=960 \
-    confidence_threshold:=0.25 nms_threshold:=0.45 \
+    confidence_threshold:=0.25 duplicate_iou_threshold:=0.6 \
     enable_serial_bridge:=False
 ```
 
@@ -65,7 +65,9 @@ stops the launch.
 
 - `decoder:=yolo26` is what the robots run: `yolo26_decoder` publishes
   `/cv/armor_keypoints` and `roi_depth_node` reads it. The engine must be a static,
-  end-to-end (NMS-free) export whose `output0` is `[1, N, 6+3K]`.
+  end-to-end (NMS-free) export whose `output0` is `[1, N, 6+3K]`. Such a model can
+  still box one panel twice, so of two boxes of any class at or above
+  `duplicate_iou_threshold` IoU (0.6; 0 = off) the decoder keeps the more confident.
 - `decoder:=yolov8`, the launch default at 640×640, is for older YOLOv8/YOLO11 box
   models. It publishes `/detections_output` in network space.
 - `extrinsics_relay` runs outside the container: it copies
@@ -91,7 +93,8 @@ stops the launch.
   and stops capturing if the disk later crosses the limit or cannot be read.
 - `Yolo26DecoderNode` publishes every frame, empty ones included, with the capture
   stamp. A tensor shape that disagrees with `num_keypoints` is logged and nothing is
-  published. `yolo26_c.h` exposes the four-keypoint decoder to Python `ctypes`.
+  published. `yolo26_c.h` exposes the four-keypoint decoder to Python `ctypes`,
+  with the default `duplicate_iou_threshold`.
 - `NitrosRealsenseBridgeNode` is an unused prototype. It adds a CPU memcpy and keeps
   the GPU upload, so it does not replace the encoder's input path.
 
