@@ -32,6 +32,8 @@ struct Yolo26Config
   int num_classes = 8;
   // 0 = no cap; otherwise the highest scores are kept.
   std::size_t max_detections = 0;
+  // Boxes of any class at or above this IoU count as one panel; 0 = off.
+  float duplicate_iou_threshold = 0.6F;
 };
 
 struct Keypoint

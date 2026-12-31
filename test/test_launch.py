@@ -180,6 +180,27 @@ class VisualizerDecoderTest(unittest.TestCase):
                 self.assertEqual(self.warnings(decoder, visualizer), [])
 
 
+class DuplicateThresholdTest(unittest.TestCase):
+
+    def test_reaches_only_the_yolo26_decoder(self):
+        for arguments, expected in (({}, 0.6), ({'duplicate_iou_threshold': '0'}, 0.0),
+                                    ({'duplicate_iou_threshold': '1'}, 1.0)):
+            with self.subTest(arguments=arguments):
+                graph = components(*evaluate(decoder='yolo26', **arguments))
+                self.assertEqual(
+                    graph['Yolo26DecoderNode']['duplicate_iou_threshold'], expected)
+                self.assertNotIn('nms_threshold', graph['Yolo26DecoderNode'])
+        graph = components(*evaluate(decoder='yolov8', duplicate_iou_threshold='0.7'))
+        self.assertEqual(graph['YoloV8DecoderNode']['nms_threshold'], 0.45)
+        self.assertNotIn('duplicate_iou_threshold', graph['YoloV8DecoderNode'])
+
+    def test_out_of_range_names_the_argument(self):
+        for value in ('-0.1', '1.1', 'nan'):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(RuntimeError, '^duplicate_iou_threshold must be'):
+                    evaluate(decoder='yolo26', duplicate_iou_threshold=value)
+
+
 class NetworkSizeTest(unittest.TestCase):
 
     def evaluate(self, decoder, width, height):

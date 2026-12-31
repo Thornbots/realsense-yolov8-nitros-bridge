@@ -90,7 +90,12 @@ def generate_launch_description():
         DeclareLaunchArgument('verbose',             default_value='False'),
         DeclareLaunchArgument('force_engine_update', default_value='False'),
         DeclareLaunchArgument('confidence_threshold', default_value='0.25'),
-        DeclareLaunchArgument('nms_threshold',        default_value='0.45'),
+        DeclareLaunchArgument('nms_threshold',        default_value='0.45',
+                              description='decoder:=yolov8 only'),
+        DeclareLaunchArgument('duplicate_iou_threshold', default_value='0.6',
+                              description='decoder:=yolo26 only: of two boxes of any class '
+                              'overlapping at this IoU or more, keep the more confident; '
+                              '0 turns it off'),
         DeclareLaunchArgument('decoder', default_value='yolov8',
                               description="'yolov8' (isaac_ros_yolov8, /detections_output) or "
                               "'yolo26' (Yolo26DecoderNode, /cv/armor_keypoints)"),
@@ -206,6 +211,10 @@ def generate_launch_description():
         output_binding_names = json.loads(perform('output_binding_names'))
         confidence_threshold = float(LaunchConfiguration('confidence_threshold').perform(context))
         nms_threshold = float(LaunchConfiguration('nms_threshold').perform(context))
+        duplicate_iou_threshold = float(perform('duplicate_iou_threshold'))
+        if not 0.0 <= duplicate_iou_threshold <= 1.0:
+            raise RuntimeError('duplicate_iou_threshold must be between 0 and 1, got '
+                               f'{duplicate_iou_threshold}')
         decoder = perform('decoder')
         if decoder not in ('yolov8', 'yolo26'):
             raise RuntimeError(f"decoder must be 'yolov8' or 'yolo26', got '{decoder}'")
@@ -290,6 +299,7 @@ def generate_launch_description():
             plugin='realsense_nitros_bridge::Yolo26DecoderNode',
             parameters=[{
                 'confidence_threshold': confidence_threshold,
+                'duplicate_iou_threshold': duplicate_iou_threshold,
                 'num_keypoints':        num_keypoints,
                 'num_classes':          num_classes,
                 'output_tensor_name':   output_tensor_names[0],

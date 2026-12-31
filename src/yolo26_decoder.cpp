@@ -15,7 +15,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <sstream>
+#include <utility>
 
 namespace realsense_nitros_bridge
 {
@@ -30,6 +32,51 @@ DecodeResult fail(const std::string & why)
   return r;
 }
 
+float iou(const ArmorDetection & a, const ArmorDetection & b)
+{
+  const auto overlap = [](double center_a, double size_a, double center_b, double size_b) {
+      return std::min(center_a + 0.5 * size_a, center_b + 0.5 * size_b) -
+             std::max(center_a - 0.5 * size_a, center_b - 0.5 * size_b);
+    };
+  const double width = overlap(a.center_x, a.size_x, b.center_x, b.size_x);
+  const double height = overlap(a.center_y, a.size_y, b.center_y, b.size_y);
+  if (!(width > 0.0 && height > 0.0)) {
+    return 0.0F;
+  }
+  const double intersection = width * height;
+  const double area_a = static_cast<double>(a.size_x) * a.size_y;
+  const double area_b = static_cast<double>(b.size_x) * b.size_y;
+  return static_cast<float>(intersection / (area_a + area_b - intersection));
+}
+
+// Greedy, highest confidence first; ties go to the earlier row. Keeps the input order.
+void drop_duplicates(std::vector<ArmorDetection> & detections, float threshold)
+{
+  std::vector<std::size_t> order(detections.size());
+  std::iota(order.begin(), order.end(), std::size_t{0});
+  std::stable_sort(
+    order.begin(), order.end(), [&detections](std::size_t a, std::size_t b) {
+      return detections[a].confidence > detections[b].confidence;
+    });
+  std::vector<std::size_t> kept;
+  for (const std::size_t candidate : order) {
+    if (std::none_of(
+        kept.begin(), kept.end(), [&](std::size_t k) {
+          return iou(detections[k], detections[candidate]) >= threshold;
+        }))
+    {
+      kept.push_back(candidate);
+    }
+  }
+  std::sort(kept.begin(), kept.end());
+  std::vector<ArmorDetection> survivors;
+  survivors.reserve(kept.size());
+  for (const std::size_t k : kept) {
+    survivors.push_back(detections[k]);
+  }
+  detections = std::move(survivors);
+}
+
 }  // namespace
 
 DecodeResult decode_yolo26(
@@ -41,6 +88,12 @@ DecodeResult decode_yolo26(
   }
   if (config.num_classes <= 0) {
     return fail("num_classes must be positive, got " + std::to_string(config.num_classes));
+  }
+  // Negated compare also rejects NaN.
+  if (!(config.duplicate_iou_threshold >= 0.0F && config.duplicate_iou_threshold <= 1.0F)) {
+    return fail(
+      "duplicate_iou_threshold must be between 0 and 1, got " +
+      std::to_string(config.duplicate_iou_threshold));
   }
   const std::int64_t cols = 6 + 3 * static_cast<std::int64_t>(config.num_keypoints);
   if (dims.size() != 3 || dims[0] != 1 || dims[1] < 0 || dims[2] != cols) {
@@ -98,6 +151,9 @@ DecodeResult decode_yolo26(
       d.keypoints[k] = {row[6 + 3 * k], row[7 + 3 * k], row[8 + 3 * k]};
     }
     out.detections.push_back(d);
+  }
+  if (config.duplicate_iou_threshold > 0.0F) {
+    drop_duplicates(out.detections, config.duplicate_iou_threshold);
   }
   if (config.max_detections > 0 && out.detections.size() > config.max_detections) {
     std::stable_sort(

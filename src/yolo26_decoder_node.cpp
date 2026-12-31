@@ -37,6 +37,8 @@ public:
     config_.num_keypoints = static_cast<int>(declare_parameter("num_keypoints", 4));
     config_.num_classes = static_cast<int>(declare_parameter("num_classes", 8));
     config_.max_detections = static_cast<std::size_t>(declare_parameter("max_detections", 0));
+    config_.duplicate_iou_threshold =
+      static_cast<float>(declare_parameter("duplicate_iou_threshold", 0.6));
     tensor_name_ = declare_parameter("output_tensor_name", std::string("output_tensor"));
     const auto out_topic = declare_parameter("output_topic", std::string("/cv/armor_keypoints"));
 
@@ -80,7 +82,7 @@ private:
     if (!result.ok) {
       // Publish nothing: an empty array would read as "no plates".
       RCLCPP_ERROR_THROTTLE(
-        get_logger(), *get_clock(), 2000, "YOLO26 output rejected: %s (check num_keypoints)",
+        get_logger(), *get_clock(), 2000, "YOLO26 output rejected: %s",
         result.error.c_str());
       return;
     }
