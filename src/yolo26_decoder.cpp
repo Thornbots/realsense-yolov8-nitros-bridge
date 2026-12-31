@@ -80,7 +80,7 @@ DecodeResult decode_yolo26(
     d.center_y = 0.5F * (row[1] + row[3]);
     d.size_x = row[2] - row[0];
     d.size_y = row[3] - row[1];
-    // Also drops reversed boxes and finite corners whose difference overflows.
+    // Also drops finite corners whose difference overflows.
     if (!(d.size_x > 0.0F && d.size_y > 0.0F &&
       std::isfinite(d.size_x) && std::isfinite(d.size_y)))
     {

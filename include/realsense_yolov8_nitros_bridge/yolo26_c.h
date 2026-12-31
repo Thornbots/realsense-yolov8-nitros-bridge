@@ -20,8 +20,8 @@
 extern "C" {
 #endif
 
-// Each output row contains cx, cy, width, height, score, class, then four
-// (x, y, confidence) keypoints. Returns row count, or -1 on invalid input.
+// Output row: cx, cy, width, height, score, class, then 4 x (x, y, confidence).
+// Returns the row count, or -1 on invalid input.
 int64_t yolo26_decode_pose(
   const float * tensor, size_t element_count,
   int64_t rows, int64_t columns, float threshold, float * output, size_t output_rows,

@@ -59,7 +59,7 @@ TEST(Yolo26Decoder, DetectRowsFilteredByThreshold)
   EXPECT_FLOAT_EQ(r.detections[0].size_y, 60.0F);
   EXPECT_EQ(r.detections[0].class_id, 3);
   EXPECT_FALSE(r.detections[0].has_keypoints);
-  EXPECT_EQ(r.detections[1].class_id, 7);  // score == threshold is kept
+  EXPECT_EQ(r.detections[1].class_id, 7);
 }
 
 TEST(Yolo26Decoder, PoseKeepsKeypointsAndConfidence)
@@ -101,19 +101,19 @@ TEST(Yolo26Decoder, ZeroRowsIsOk)
 TEST(Yolo26Decoder, ShapeMismatchIsReported)
 {
   const auto t = concat({pose_row(0.8F, 0)});
-  Yolo26Config detect;  // pose tensor fed to a detect config
+  Yolo26Config detect;
   auto r = decode_yolo26(t.data(), t.size(), {1, 1, 18}, detect);
   EXPECT_FALSE(r.ok);
   EXPECT_NE(r.error.find("[1, 1, 18]"), std::string::npos) << r.error;
 
   Yolo26Config pose;
   pose.num_keypoints = 4;
-  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 1, 6}, pose).ok);   // wrong columns
-  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {2, 1, 18}, pose).ok);  // batch != 1
-  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 18}, pose).ok);     // rank 2
-  EXPECT_FALSE(decode_yolo26(t.data(), t.size() - 1, {1, 1, 18}, pose).ok);  // short buffer
+  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 1, 6}, pose).ok);
+  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {2, 1, 18}, pose).ok);
+  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 18}, pose).ok);
+  EXPECT_FALSE(decode_yolo26(t.data(), t.size() - 1, {1, 1, 18}, pose).ok);
   pose.num_keypoints = 3;
-  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 1, 15}, pose).ok);  // unsupported K
+  EXPECT_FALSE(decode_yolo26(t.data(), t.size(), {1, 1, 15}, pose).ok);
 }
 
 TEST(Yolo26Decoder, MaxDetectionsKeepsHighestScores)
@@ -136,10 +136,10 @@ TEST(Yolo26Decoder, MalformedRowsAreDroppedBeforeTheCap)
   const float nan = std::numeric_limits<float>::quiet_NaN();
   const float inf = std::numeric_limits<float>::infinity();
   const std::vector<std::vector<float>> bad = {
-    {40, 20, 10, 20, 0.99F, 1},    // reversed x, zero height
-    {10, 50, 40, 20, 0.99F, 1},    // reversed y
-    {10, 20, 10, 40, 0.99F, 1},    // zero width
-    {-3e38F, 0, 3e38F, 1, 0.99F, 1},  // finite corners, infinite width
+    {40, 20, 10, 20, 0.99F, 1},
+    {10, 50, 40, 20, 0.99F, 1},
+    {10, 20, 10, 40, 0.99F, 1},
+    {-3e38F, 0, 3e38F, 1, 0.99F, 1},
     {nan, 0, 50, 50, 0.99F, 1},
     {0, 1, 50, 50, 0.95F, nan},
     {0, 1, 50, 50, 0.95F, inf},

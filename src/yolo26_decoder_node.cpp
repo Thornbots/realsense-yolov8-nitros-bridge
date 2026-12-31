@@ -11,11 +11,6 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-// Subscribes to TensorRT's output tensor list and publishes
-// /cv/armor_keypoints. Subscription choice: the plain
-// isaac_ros_tensor_list_interfaces message (the NITROS adapter does the
-// device-to-host copy; the ~22 KB output makes that cheaper than the
-// NitrosTensorListView dependency and stream handling).
 #include <cstring>
 #include <memory>
 #include <string>
@@ -46,7 +41,6 @@ public:
     const auto out_topic = declare_parameter("output_topic", std::string("/cv/armor_keypoints"));
 
     pub_ = create_publisher<dji_serial_bridge::msg::ArmorKeypointsArray>(out_topic, 10);
-    // Same relative topic isaac_ros_yolov8's decoder reads from TensorRT.
     sub_ = create_subscription<isaac_ros_tensor_list_interfaces::msg::TensorList>(
       "tensor_sub", 10,
       [this](isaac_ros_tensor_list_interfaces::msg::TensorList::ConstSharedPtr m) {
@@ -84,7 +78,7 @@ private:
 
     const auto result = decode_yolo26(values.data(), values.size(), dims, config_);
     if (!result.ok) {
-      // Refuse loudly and publish nothing: an empty array would read as "no plates".
+      // Publish nothing: an empty array would read as "no plates".
       RCLCPP_ERROR_THROTTLE(
         get_logger(), *get_clock(), 2000, "YOLO26 output rejected: %s (check num_keypoints)",
         result.error.c_str());
@@ -92,7 +86,7 @@ private:
     }
 
     dji_serial_bridge::msg::ArmorKeypointsArray out;
-    out.header = list.header;  // capture stamp from the encoder
+    out.header = list.header;
     for (const auto & d : result.detections) {
       dji_serial_bridge::msg::ArmorKeypoints m;
       m.header = list.header;

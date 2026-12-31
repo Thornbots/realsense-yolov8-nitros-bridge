@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Evaluate the launch graph without starting any node or needing Isaac ROS."""
 import importlib.util
 import os
 from pathlib import Path
@@ -28,7 +27,7 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch_ros.actions import Node
 from launch_ros.utilities import evaluate_parameters
 
-sys.dont_write_bytecode = True  # keep __pycache__ out of the source tree
+sys.dont_write_bytecode = True
 LAUNCH_FILE = Path(__file__).parent.parent / 'launch/isaac_ros_yolov8_realsense.launch.py'
 spec = importlib.util.spec_from_file_location('pipeline_launch', LAUNCH_FILE)
 pipeline = importlib.util.module_from_spec(spec)
@@ -36,7 +35,6 @@ spec.loader.exec_module(pipeline)
 
 
 def evaluate(**arguments):
-    """Return the launch context and the actions the pipeline would start."""
     context = LaunchContext()
     opaque = None
     for entity in pipeline.generate_launch_description().entities:
@@ -50,7 +48,6 @@ def evaluate(**arguments):
 
 
 def components(context, actions):
-    """Map each container component's plugin class to its parameters."""
     container = actions[0]
     result = {}
     for node in container._ComposableNodeContainer__composable_node_descriptions:
@@ -99,8 +96,6 @@ class BooleanArgumentTest(unittest.TestCase):
 
 
 class ContainerExitTest(unittest.TestCase):
-    """Run the launch file with ros2 launch and stand-ins for the packages it starts."""
-
     def start(self, container):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -159,7 +154,7 @@ class ContainerExitTest(unittest.TestCase):
         self.assertIsNone(process.poll())
         process.send_signal(signal.SIGINT)
         output = process.communicate(timeout=30)[0]
-        self.assertNotIn('SIGTERM', output)  # both processes ended on the first signal
+        self.assertNotIn('SIGTERM', output)
 
 
 class VisualizerDecoderTest(unittest.TestCase):

@@ -11,8 +11,6 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-// Loads ImageSnapshotNode from the built library, as a component container
-// does, beside a sibling subscriber on the same executor.
 #include <gtest/gtest.h>
 #include <unistd.h>
 
@@ -63,7 +61,6 @@ protected:
     executor_.add_node(snapshot_->get_node_base_interface());
   }
 
-  // Publish frames for a while; any exception from a callback escapes here.
   void stream(uint32_t size = 16)
   {
     Image frame;
@@ -107,7 +104,7 @@ TEST_F(ImageSnapshot, UnsupportedFormatRefusesToLoad)
 TEST_F(ImageSnapshot, EncoderExceptionSkipsOnlyThatFrame)
 {
   load("jpg");
-  EXPECT_NO_THROW(stream(0));  // imwrite throws cv::Exception on an empty image
+  EXPECT_NO_THROW(stream(0));
   EXPECT_EQ(files(), 0U);
   EXPECT_NO_THROW(stream());
   EXPECT_GT(files(), 0U);
