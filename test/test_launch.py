@@ -208,13 +208,17 @@ class NetworkSizeTest(unittest.TestCase):
             decoder=decoder, network_image_width=width, network_image_height=height))
 
     def test_supported_sizes(self):
-        for decoder, size, plugin in (('yolov8', '640', 'YoloV8DecoderNode'),
-                                      ('yolo26', '640', 'Yolo26DecoderNode'),
-                                      ('yolo26', '960', 'Yolo26DecoderNode')):
-            with self.subTest(decoder=decoder, size=size):
-                graph = self.evaluate(decoder, size, size)
+        for decoder, width, height, plugin in (
+                ('yolov8', '640', '640', 'YoloV8DecoderNode'),
+                ('yolo26', '640', '640', 'Yolo26DecoderNode'),
+                ('yolo26', '960', '960', 'Yolo26DecoderNode'),
+                ('yolo26', '960', '544', 'Yolo26DecoderNode')):
+            with self.subTest(decoder=decoder, width=width, height=height):
+                graph = self.evaluate(decoder, width, height)
                 self.assertIn(plugin, graph)
-                self.assertEqual(graph['RoiDepthNode']['network_width'], int(size))
+                depth = graph['RoiDepthNode']
+                self.assertEqual((depth['network_width'], depth['network_height']),
+                                 (int(width), int(height)))
 
     def test_yolov8_rejects_other_anchor_counts(self):
         for width, height in (('960', '960'), ('640', '480'), ('650', '640')):
