@@ -22,15 +22,14 @@ ros2 launch thornbots_pkg auto.launch.py
 
 Terminal 2 — perception, with [`launch.env`](../isaac-ros-startup/launch.env)'s
 default model. If the robot's `/etc/thornbots/launch.env` differs, use its
-values. `OPEN_V6_NAME` and `OPEN_V6_CONFIDENCE` are open until v6's final check.
-The engine must already exist (the service builds it on first start):
+values. The engine must already exist (the service builds it on first start):
 
 ```bash
 ros2 launch realsense_yolov8_nitros_bridge isaac_ros_yolov8_realsense.launch.py \
-    engine_file_path:=/workspaces/isaac_ros-dev/isaac_ros_assets/models/yolo26/OPEN_V6_NAME_fp16.plan \
+    engine_file_path:=/workspaces/isaac_ros-dev/isaac_ros_assets/models/yolo26/yolo26s_26_midseason_v6_fp16.plan \
     decoder:=yolo26 num_keypoints:=4 num_classes:=8 \
     network_image_width:=960 network_image_height:=544 \
-    confidence_threshold:=OPEN_V6_CONFIDENCE duplicate_iou_threshold:=0.6 \
+    confidence_threshold:=0.35 duplicate_iou_threshold:=0.6 \
     enable_serial_bridge:=False
 ```
 
